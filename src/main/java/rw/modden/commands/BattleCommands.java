@@ -13,7 +13,6 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 import rw.modden.characters.CharacterInitializer;
 import rw.modden.characters.CharacterName;
-import rw.modden.characters.CharacterTemplates;
 import rw.modden.characters.RealizingCharacters;
 import rw.modden.combat.Battle;
 import rw.modden.combat.CombatState;
@@ -35,7 +34,9 @@ public class BattleCommands {
         });
     }
 
-    private static Stream<String> characters() { return CharacterTemplates.names().stream().map(CharacterName::name); }
+    private static Stream<String> characters(CommandContext<ServerCommandSource> context) throws CommandSyntaxException {
+        return ModComponents.CHARACTERS.get(EntityArgumentType.getPlayer(context, "target")).getCharacters().keySet().stream().map(CharacterName::name);
+    }
 
     private static void battle(CommandDispatcher<ServerCommandSource> dispatcher) {
         dispatcher.register(literal("battle")
@@ -76,13 +77,13 @@ public class BattleCommands {
                         .suggests((context, builder) -> CommandSource.suggestMatching(
                                 ModComponents.CHARACTERS.get(EntityArgumentType.getPlayer(context, "target")).getGroupsList() ,builder))
                             .then(argument("character1", StringArgumentType.word())
-                                .suggests((context, builder) -> CommandSource.suggestMatching(characters(), builder))
+                                .suggests((context, builder) -> CommandSource.suggestMatching(characters(context), builder))
                                     .executes(BattleCommands::editGroup)
                                     .then(argument("character2", StringArgumentType.word())
-                                        .suggests((context, builder) -> CommandSource.suggestMatching(characters(), builder))
+                                        .suggests((context, builder) -> CommandSource.suggestMatching(characters(context), builder))
                                             .executes(BattleCommands::editGroup)
                                                 .then(argument("character3", StringArgumentType.word())
-                                                        .suggests((context, builder) -> CommandSource.suggestMatching(characters(), builder))
+                                                        .suggests((context, builder) -> CommandSource.suggestMatching(characters(context), builder))
                                                             .executes(BattleCommands::editGroup)))))))
             .then(literal("remove")
                 .then(argument("target", EntityArgumentType.player())

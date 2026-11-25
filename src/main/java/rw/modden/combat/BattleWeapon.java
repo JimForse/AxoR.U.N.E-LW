@@ -17,7 +17,7 @@ import rw.modden.components.ModComponents;
 import rw.modden.items.ABEquip;
 
 public final class BattleWeapon {
-    public static final TagKey<Item> PAIRED = TagKey.of(RegistryKeys.ITEM, new Identifier(Axorunelostworlds.MOD_ID, "paired"));
+    public static final TagKey<Item> PAIRED = TagKey.of(RegistryKeys.ITEM, new Identifier(Axorunelostworlds.MOD_ID, "paired_weapon"));
 
     private BattleWeapon() {}
 
@@ -30,7 +30,7 @@ public final class BattleWeapon {
         }
         ItemStack weapon = create(character);
         player.setStackInHand(Hand.MAIN_HAND, weapon);
-        player.setStackInHand(Hand.OFF_HAND, weapon.isIn(PAIRED)?weapon.copy():ItemStack.EMPTY);
+        player.setStackInHand(Hand.OFF_HAND, PairedWeapons.isPaired(weapon)?weapon.copy():ItemStack.EMPTY);
     }
 
     public static void unequip(ServerPlayerEntity player) {

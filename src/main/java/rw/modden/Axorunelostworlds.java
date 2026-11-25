@@ -12,7 +12,9 @@ import rw.modden.characters.CharacterInitializer;
 import rw.modden.characters.CharacterTemplates;
 import rw.modden.commands.BattleCommands;
 import rw.modden.commands.CharacterCommands;
+import rw.modden.combat.PairedWeapons;
 import rw.modden.commands.NpcCommands;
+import rw.modden.commands.WeaponCommands;
 import rw.modden.npc.ModEntities;
 import rw.modden.npc.dialogue.DialogueManager;
 import rw.modden.network.ServerNetwork;
@@ -57,13 +59,15 @@ public class Axorunelostworlds implements ModInitializer {
 		NpcCommands.initialize();
 		DialogueManager.initialize();
         BattleCommands.initialize();
+		PairedWeapons.initialize();
+		WeaponCommands.initialize();
 		ServerNetwork.registerGlobalRecevier();
 	}
 
 	@SuppressWarnings("unchecked")
 	private static void readFromEquipmentsJson() {
 		ArrayList<String> list = new ArrayList<>();
-		File fileW = configDir.resolve("equipments.json").toFile();
+		File fileW = configDir.resolve("arlw/equipments.json").toFile();
 		if (fileW.exists()) {
 			try (FileReader reader = new FileReader(fileW)) {
 				list = gson.fromJson(reader, ArrayList.class);
@@ -72,7 +76,7 @@ public class Axorunelostworlds implements ModInitializer {
 			}
 		}
 		else
-			LOGGER.error("This file doesn`t exist");
+			LOGGER.error("This file doesn`t exist: {}", fileW.getAbsolutePath());
 		permitted_equipment = list;
 	}
 }

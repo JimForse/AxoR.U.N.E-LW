@@ -45,7 +45,11 @@ public class CharacterCommands {
         });
     }
 
-    private static Stream<String> characters() { return CharacterName.values().stream().map(CharacterName::name); }
+    private static Stream<String> characters(ServerCommandSource source) {
+        Stream<CharacterName> owned = source.getServer().getPlayerManager().getPlayerList().stream()
+                .flatMap(player -> ModComponents.CHARACTERS.get(player).getCharacters().keySet().stream());
+        return Stream.concat(CharacterTemplates.names().stream(), owned).map(CharacterName::name).distinct();
+    }
     private static Stream<String> templates() { return CharacterTemplates.names().stream().map(CharacterName::name); }
 
     private static void character(CommandDispatcher<ServerCommandSource> dispatcher) {
@@ -53,25 +57,25 @@ public class CharacterCommands {
             .requires(source -> source.hasPermissionLevel(4))
             .then(literal("add")
                 .then(argument("character", StringArgumentType.word())
-                    .suggests((context, builder) -> CommandSource.suggestMatching(characters(), builder))
+                    .suggests((context, builder) -> CommandSource.suggestMatching(templates(), builder))
                         .then(argument("player", EntityArgumentType.player())
                             .executes(CharacterCommands::addCharacter))))
 
             .then(literal("set")
             .then(argument("character", StringArgumentType.word())
-                .suggests((context, builder) -> CommandSource.suggestMatching(characters(), builder))
+                .suggests((context, builder) -> CommandSource.suggestMatching(characters(context.getSource()), builder))
                     .then(argument("player", EntityArgumentType.player())
                         .executes(CharacterCommands::setCharacter))))
 
             .then(literal("remove")
             .then(argument("character", StringArgumentType.word())
-                .suggests((context, builder) -> CommandSource.suggestMatching(characters(), builder))
+                .suggests((context, builder) -> CommandSource.suggestMatching(characters(context.getSource()), builder))
                     .then(argument("player", EntityArgumentType.player())
                         .executes(CharacterCommands::removeCharacter))))
 
             .then(literal("edit")
             .then(argument("character", StringArgumentType.word())
-                .suggests((context, builder) -> CommandSource.suggestMatching(characters(), builder))
+                .suggests((context, builder) -> CommandSource.suggestMatching(characters(context.getSource()), builder))
                     .then(argument("player", EntityArgumentType.player())
                         .then(argument("state", StringArgumentType.word())
                             .suggests((context, builder) -> CommandSource.suggestMatching(new String[]{"heal", "stars", "level", "ascension", "strength", "stamina", "staminaRegen", "healRegen", "defence", "weapon"}, builder))
@@ -133,7 +137,7 @@ public class CharacterCommands {
 
             .then(literal("event")
                 .then(argument("character", StringArgumentType.word())
-                    .suggests((context, builder) -> CommandSource.suggestMatching(characters(), builder))
+                    .suggests((context, builder) -> CommandSource.suggestMatching(characters(context.getSource()), builder))
                         .then(argument("player", EntityArgumentType.player())
                             .executes(CharacterCommands::setEventCharacter))))
 
@@ -147,12 +151,12 @@ public class CharacterCommands {
                         .executes(ctx -> listCharacters(ctx, EntityArgumentType.getPlayer(ctx, "player")))))
                 .then(literal("character")
                     .then(argument("character", StringArgumentType.word())
-                        .suggests((context, builder) -> CommandSource.suggestMatching(characters(), builder))
+                        .suggests((context, builder) -> CommandSource.suggestMatching(characters(context.getSource()), builder))
                             .then(argument("player", EntityArgumentType.player())
                                 .executes(CharacterCommands::checkCharacter))))
                     .then(literal("state")
                         .then(argument("character", StringArgumentType.word())
-                            .suggests((context, builder) -> CommandSource.suggestMatching(characters(), builder))
+                            .suggests((context, builder) -> CommandSource.suggestMatching(characters(context.getSource()), builder))
                                 .then(argument("player", EntityArgumentType.player())
                                     .then(argument("state", StringArgumentType.word())
                                         .suggests((context, builder) -> CommandSource.suggestMatching(new String[]{"heal", "stars", "level", "ascension", "maxAscensionLevel", "strength", "stamina", "staminaRegen", "healRegen", "defence", "weapon", "path"}, builder))
