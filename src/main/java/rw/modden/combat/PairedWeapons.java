@@ -27,6 +27,8 @@ public final class PairedWeapons {
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("arlw/paired_weapon.json");
     private static final Set<String> custom = new LinkedHashSet<>();
 
+    private static boolean broken;
+
     private PairedWeapons() {}
 
     public static void initialize() {
@@ -44,16 +46,23 @@ public final class PairedWeapons {
     }
 
     public static boolean isBuiltIn(String id) { return builtIn().contains(id); }
+    public static boolean isBroken() { return broken; }
     public static Set<String> custom() { return Collections.unmodifiableSet(custom); }
 
     public static List<String> reload() {
         custom.clear();
+        broken = false;
         List<String> errors = new ArrayList<>();
         if (Files.exists(FILE)) {
             try (Reader reader = Files.newBufferedReader(FILE)) {
                 List<String> ids = GSON.fromJson(reader, new TypeToken<List<String>>(){}.getType());
-                if (ids != null) custom.addAll(ids);
+                if (ids != null) for(String id: ids) {
+                    if (id == null) continue;
+                    custom.add(id);
+                    if (!BattleWeapon.itemExists(id)) errors.add("No such item: " + id);
+                }
             } catch (IOException | JsonParseException e) {
+                broken = true;
                 errors.add("Cannot read " + FILE + ": " + e.getMessage());
             }
         }
@@ -63,7 +72,7 @@ public final class PairedWeapons {
     }
 
     public static boolean add(String id) {
-        if (!custom.add(id)) return false;
+        if (broken || !custom.add(id)) return false;
         if (!write()) {
             custom.remove(id);
             return false;
@@ -73,7 +82,7 @@ public final class PairedWeapons {
     }
 
     public static boolean remove(String id) {
-        if (!custom.remove(id)) return false;
+        if (broken || !custom.remove(id)) return false;
         if (!write()) {
             custom.add(id);
             return false;

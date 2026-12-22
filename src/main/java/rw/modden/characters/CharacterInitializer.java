@@ -32,7 +32,10 @@ public class CharacterInitializer {
                 if (component.getCharacters().isEmpty()) giveRandom(player, component, nick);
             } else {
                 CharacterName own = CharacterName.of(nick);
-                if (!CharacterTemplates.exists(own)) {
+                if (CharacterTemplates.isBroken(own)) {
+                    LOGGER.error("[ARLW-CHAR] {} joined, template file of {} has an error - file is not touched, character is unavailable", nick, own);
+                    player.sendMessage(Text.literal("Your character " + own.name() + " is unavailable (" + CharacterTemplates.lockReason(own) + ")").formatted(Formatting.RED));
+                } else if (!CharacterTemplates.exists(own)) {
                     LOGGER.info("[ARLW-CHAR] {} joined, no template {} - creating default", nick, own);
                     CharacterTemplates.put(own, CharacterTemplate.create(CharacterTemplate.randomPath()));
                 }

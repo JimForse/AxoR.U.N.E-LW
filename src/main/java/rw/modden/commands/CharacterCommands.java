@@ -20,6 +20,7 @@ import rw.modden.characters.CharacterName;
 import rw.modden.characters.CharacterTemplate;
 import rw.modden.characters.CharacterTemplates;
 import rw.modden.combat.Battle;
+import rw.modden.combat.BattleWeapon;
 import rw.modden.combat.CombatState;
 import rw.modden.combat.path.PathFactory;
 import rw.modden.combat.path.PathesName;
@@ -168,8 +169,12 @@ public class CharacterCommands {
     private static int addCharacter(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {
         String argument = StringArgumentType.getString(ctx, "character");
         ServerPlayerEntity player = EntityArgumentType.getPlayer(ctx, "player");
+        if (ModComponents.CHARACTERS.get(player).hasCharacter(CharacterName.of(argument))) {
+            ctx.getSource().sendError(Text.literal("Player already has this character"));
+            return 0;
+        }
         if (!ModComponents.CHARACTERS.get(player).addCharacter(CharacterName.of(argument))) {
-            ctx.getSource().sendError(Text.literal("No template for " + argument.toUpperCase() + ", see /character list"));
+            ctx.getSource().sendError(Text.literal(CharacterTemplates.isBroken(CharacterName.of(argument))?argument.toUpperCase() + ": " + CharacterTemplates.lockReason(CharacterName.of(argument)):"No template for " + argument.toUpperCase() + ", see /character list"));
             return 0;
         }
         ModComponents.CHARACTERS.sync(player);
@@ -183,7 +188,7 @@ public class CharacterCommands {
         ServerPlayerEntity player = EntityArgumentType.getPlayer(ctx, "player");
         int result = ModComponents.CHARACTERS.get(player).setCharacter(CharacterName.of(argument));
         if (result == -6) {
-            ctx.getSource().sendError(Text.literal("This character is locked (no template)"));
+            ctx.getSource().sendError(Text.literal("This character is locked (" + CharacterTemplates.lockReason(CharacterName.of(argument)) + ")"));
             return 0;
         }
         if (result !=1) {
@@ -243,7 +248,7 @@ public class CharacterCommands {
             return 0;
         }
         if (component.getCharacter(name).isLocked()) {
-            ctx.getSource().sendError(Text.literal("This character is locked (no template)"));
+            ctx.getSource().sendError(Text.literal("This character is locked (" + CharacterTemplates.lockReason(name) + ")"));
             return 0;
         }
         component.setEventCharacter(name);
@@ -273,7 +278,7 @@ public class CharacterCommands {
         CharacterName name = CharacterName.of(StringArgumentType.getString(ctx, "character"));
         CharacterTemplate template = CharacterTemplates.get(name);
         if (template == null) {
-            ctx.getSource().sendError(Text.literal("No template for " + name.name()));
+            ctx.getSource().sendError(Text.literal(name.name() + ": " + CharacterTemplates.lockReason(name)));
             return 0;
         }
         ctx.getSource().sendFeedback(() -> Text.literal(String.format("%s: path %s, weapon %s, stars %d, level %d, ascension %d",
@@ -300,6 +305,10 @@ public class CharacterCommands {
             ctx.getSource().sendError(Text.literal("Character " + name.name() + " already exists"));
             return 0;
         }
+        if (CharacterTemplates.isBroken(name)) {
+            ctx.getSource().sendError(Text.literal("Template file of " + name.name() + " has an error, fix it and use /character custom reload"));
+            return 0;
+        }
         if (!CharacterTemplates.put(name, CharacterTemplate.create(path))) {
             ctx.getSource().sendError(Text.literal("Cannot save template, see server log"));
             return 0;
@@ -312,7 +321,7 @@ public class CharacterCommands {
         CharacterName name = CharacterName.of(StringArgumentType.getString(ctx, "character"));
         CharacterTemplate template = CharacterTemplates.get(name);
         if (template == null) {
-            ctx.getSource().sendError(Text.literal("No template for " + name.name()));
+            ctx.getSource().sendError(Text.literal(name.name() + ": " + CharacterTemplates.lockReason(name)));
             return 0;
         }
         CharacterTemplate edited;
@@ -320,8 +329,9 @@ public class CharacterCommands {
         switch (field) {
             case "weapon" -> {
                 String weapon = StringArgumentType.getString(ctx, "weaponID");
-                if (!Axorunelostworlds.permitted_equipment.contains(weapon)) {
-                    ctx.getSource().sendError(Text.literal("Weapon is not in the permitted list"));
+                String error = BattleWeapon.checkId(weapon);
+                if (error != null) {
+                    ctx.getSource().sendError(Text.literal(error));
                     return 0;
                 }
                 edited = template.withWeapon(weapon);
@@ -373,7 +383,7 @@ public class CharacterCommands {
     private static int templateDelete(CommandContext<ServerCommandSource> ctx) {
         CharacterName name = CharacterName.of(StringArgumentType.getString(ctx, "character"));
         if (!CharacterTemplates.delete(name)) {
-            ctx.getSource().sendError(Text.literal("No template for " + name.name()));
+            ctx.getSource().sendError(Text.literal(name.name() + ": " + CharacterTemplates.lockReason(name)));
             return 0;
         }
         ctx.getSource().sendFeedback(() -> Text.literal("Character " + name.name() + " deleted, owned copies are locked"), true);
@@ -438,12 +448,16 @@ public class CharacterCommands {
             return 0;
         }
         if (chr.isLocked()) {
-            ctx.getSource().sendError(Text.literal("This character is locked (no template)"));
+            ctx.getSource().sendError(Text.literal("This character is locked (" + CharacterTemplates.lockReason(CharacterName.of(argument)) + ")"));
             return 0;
         }
         ctx.getNodes().forEach(x -> {
             if (x.getNode().getName().equals("weaponID")) {
-                String weaponID = StringArgumentType.getString(ctx, "weaponID");
+                String weaponID = StringArgumentType.getString(ctx, "weaponID"), error = BattleWeapon.checkId(weaponID);
+                if (error != null) {
+                    ctx.getSource().sendError(Text.literal(error));
+                    return;
+                }
                 chr.setWeapon(weaponID);
                 ctx.getSource().sendFeedback(() -> Text.literal(String.format("Weapon %s seted to %s", weaponID, argument)), false);
             } else if (x.getNode().getName().equals("pathName")) {

@@ -15,6 +15,7 @@ import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,6 +28,7 @@ public final class CharacterTemplates {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path DIR = FabricLoader.getInstance().getConfigDir().resolve("arlw/characters");
     private static final Map<CharacterName, CharacterTemplate> templates = new TreeMap<>((a, b) -> a.name().compareTo(b.name()));
+    private static final Map<CharacterName, String> broken = new HashMap<>();
     private static MinecraftServer server;
 
     private CharacterTemplates() {}
@@ -41,10 +43,13 @@ public final class CharacterTemplates {
 
     public static CharacterTemplate get(CharacterName name) { return templates.get(name); }
     public static boolean exists(CharacterName name) { return templates.containsKey(name); }
+    public static boolean isBroken(CharacterName name) { return broken.containsKey(name); }
+    public static String lockReason(CharacterName name) { return isBroken(name)?"template file error: " + broken.get(name):"no template"; }
     public static Set<CharacterName> names() { return templates.keySet(); }
 
     public static List<String> reload() {
         templates.clear();
+        broken.clear();
         List<String> errors = new ArrayList<>();
         try {
             Files.createDirectories(DIR);
@@ -71,6 +76,7 @@ public final class CharacterTemplates {
             String error = validate(template);
             if (error != null) {
                 errors.add(id + ": " + error);
+                broken.put(CharacterName.of(id), error);
                 return;
             }
             if (template.path() == null) {
@@ -80,7 +86,9 @@ public final class CharacterTemplates {
             }
             templates.put(CharacterName.of(id), template);
         } catch (IOException | JsonParseException e) {
-            errors.add(id + ": " + e.getMessage());
+            String error = e.getCause() == null?e.getMessage():e.getCause().getMessage();
+            errors.add(id + ": " + error);
+            broken.put(CharacterName.of(id), error);
         }
     }
 
@@ -92,6 +100,10 @@ public final class CharacterTemplates {
     }
 
     public static boolean put(CharacterName name, CharacterTemplate template) {
+        if (isBroken(name)) {
+            LOGGER.error("[ARLW-CHAR] Template {} not saved: its file has an error, fix it and use /character custom reload", name);
+            return false;
+        }
         if (!write(name, template)) return false;
         boolean isNew = !templates.containsKey(name);
         templates.put(name, template);

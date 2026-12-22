@@ -180,7 +180,7 @@ public class CharactersComponentImpl implements CharactersComponent {
     public boolean addCharacter(CharacterName name) {
         CharacterTemplate template = CharacterTemplates.get(name);
         if (template == null) {
-            LOGGER.warn("[ARLW-CHAR] {}: cannot add {} - no template", player.getName().getString(), name);
+            LOGGER.warn("[ARLW-CHAR] {}: cannot add {} - {}", player.getName().getString(), name, CharacterTemplates.lockReason(name));
             return false;
         }
         characters.put(name, new CustomCharacter(name, template));
@@ -263,7 +263,7 @@ public class CharactersComponentImpl implements CharactersComponent {
             character.readFromNbt(nbt);
             boolean locked = player.getWorld().isClient?nbt.getBoolean(name.name() + "_locked"):!CharacterTemplates.exists(name);
             character.setLocked(locked);
-            if (locked && !player.getWorld().isClient) LOGGER.info("[ARLW-CHAR] {}: loaded {} as locked (no template)", player.getName().getString(), name);
+            if (locked && !player.getWorld().isClient) LOGGER.info("[ARLW-CHAR] {}: loaded {} as locked ({})", player.getName().getString(), name, CharacterTemplates.lockReason(name));
             characters.put(name, character);
         }
         for (NbtElement nbtElement: nList0) {

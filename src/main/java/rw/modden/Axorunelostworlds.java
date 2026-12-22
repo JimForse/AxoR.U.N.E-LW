@@ -12,6 +12,7 @@ import rw.modden.characters.CharacterInitializer;
 import rw.modden.characters.CharacterTemplates;
 import rw.modden.commands.BattleCommands;
 import rw.modden.commands.CharacterCommands;
+import rw.modden.combat.BattleWeapon;
 import rw.modden.combat.PairedWeapons;
 import rw.modden.commands.NpcCommands;
 import rw.modden.commands.WeaponCommands;
@@ -60,6 +61,7 @@ public class Axorunelostworlds implements ModInitializer {
 		DialogueManager.initialize();
         BattleCommands.initialize();
 		PairedWeapons.initialize();
+		BattleWeapon.initialize();
 		WeaponCommands.initialize();
 		ServerNetwork.registerGlobalRecevier();
 	}

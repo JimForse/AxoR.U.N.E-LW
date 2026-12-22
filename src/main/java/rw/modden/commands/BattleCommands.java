@@ -13,6 +13,7 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 import rw.modden.characters.CharacterInitializer;
 import rw.modden.characters.CharacterName;
+import rw.modden.characters.CharacterTemplates;
 import rw.modden.characters.RealizingCharacters;
 import rw.modden.combat.Battle;
 import rw.modden.combat.CombatState;
@@ -125,7 +126,7 @@ public class BattleCommands {
         CharacterName locked = group == null?null:Battle.lockedIn(component, group);
         if (locked != null) {
             LOGGER.info("[ARLW-CHAR] {}: standart battle not started - {} is locked", target.getName().getString(), locked);
-            ctx.getSource().sendError(Text.literal("Character " + locked.name() + " is locked (no template)"));
+            ctx.getSource().sendError(Text.literal("Character " + locked.name() + " is locked (" + CharacterTemplates.lockReason(locked) + ")"));
             return 0;
         }
         component.setCurrentGroupName(groupName);
@@ -147,7 +148,7 @@ public class BattleCommands {
         }
         if (component.getCharacter(own).isLocked()) {
             LOGGER.info("[ARLW-CHAR] {}: event battle not started - {} is locked", target.getName().getString(), own);
-            ctx.getSource().sendError(Text.literal("Character " + own.name() + " is locked (no template)"));
+            ctx.getSource().sendError(Text.literal("Character " + own.name() + " is locked (" + CharacterTemplates.lockReason(own) + ")"));
             return 0;
         }
         ModComponents.BATTLE_STATE.get(target).setState(CombatState.EVENT);
@@ -228,7 +229,7 @@ public class BattleCommands {
                     case -1 -> ctx.getSource().sendError(Text.literal("Group size is maximum"));
                     case -2 -> ctx.getSource().sendError(Text.literal("Player hasn`t this character"));
                     case -3 -> ctx.getSource().sendError(Text.literal("Group already has this character"));
-                    case -5 -> ctx.getSource().sendError(Text.literal("Character is locked (no template)"));
+                    case -5 -> ctx.getSource().sendError(Text.literal("Character is locked, see /character custom reload"));
                 }
             } else
                 ctx.getSource().sendFeedback(() -> Text.literal(String.format("Character(s) has been add to group [%s]", groupName)), false);

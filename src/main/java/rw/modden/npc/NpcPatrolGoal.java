@@ -33,6 +33,7 @@ public class NpcPatrolGoal extends Goal {
 
     @Override
     public void tick() {
+        if (npc.getPatrolPoints().isEmpty()) return;
         BlockPos target = npc.currentPatrolPoint();
         if (npc.getBlockPos().isWithinDistance(target, 2.0) || detours>MAX_DETOURS) {
             npc.nextPatrolPoint();

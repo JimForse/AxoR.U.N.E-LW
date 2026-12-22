@@ -8,6 +8,7 @@ import net.minecraft.command.CommandSource;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.text.Text;
 import rw.modden.Axorunelostworlds;
+import rw.modden.combat.BattleWeapon;
 import rw.modden.combat.PairedWeapons;
 
 import java.util.ArrayList;
@@ -49,8 +50,13 @@ public class WeaponCommands {
 
     private static int addPaired(CommandContext<ServerCommandSource> ctx) {
         String id = StringArgumentType.getString(ctx, "weaponID").trim();
-        if (!Axorunelostworlds.permitted_equipment.contains(id)) {
-            ctx.getSource().sendError(Text.literal("Weapon " + id + " is not permitted"));
+        if (PairedWeapons.isBroken()) {
+            ctx.getSource().sendError(Text.literal("paired_weapon.json has an error, fix it and use /weapon reload paired"));
+            return 0;
+        }
+        String error = BattleWeapon.checkId(id);
+        if (error != null) {
+            ctx.getSource().sendError(Text.literal(error));
             return 0;
         }
         if (PairedWeapons.isBuiltIn(id)) {
@@ -71,6 +77,10 @@ public class WeaponCommands {
             ctx.getSource().sendError(Text.literal("Weapon " + id + " is built-in, can't be removed"));
             return 0;
         }
+        if (PairedWeapons.isBroken()) {
+            ctx.getSource().sendError(Text.literal("paired_weapon.json has an error, fix it and use /weapon reload paired"));
+            return 0;
+        }
         if (!PairedWeapons.custom().contains(id)) {
             ctx.getSource().sendError(Text.literal("Weapon " + id + " is not paired"));
             return 0;
@@ -86,7 +96,7 @@ public class WeaponCommands {
     private static int listPaired(CommandContext<ServerCommandSource> ctx) {
         List<String> lines = new ArrayList<>();
         for(String id: PairedWeapons.builtIn()) lines.add(id + " [built-in]");
-        for(String id: PairedWeapons.custom()) lines.add(id + " [custom]");
+        for(String id: PairedWeapons.custom()) lines.add(id + (BattleWeapon.itemExists(id)?" [custom]":" [custom, no such item]"));
         String list = lines.isEmpty()?"none":String.join("\n", lines);
         ctx.getSource().sendFeedback(() -> Text.literal("Paired weapons:\n" + list), false);
         return 1;

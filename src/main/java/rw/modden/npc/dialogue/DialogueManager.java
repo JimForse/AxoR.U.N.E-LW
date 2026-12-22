@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -75,14 +76,20 @@ public class DialogueManager {
         if (dialogue == null || dialogue.lines() == null) return "no lines";
         if (!dialogue.lines().containsKey(dialogue.start())) return "start line '" + dialogue.start() + "' not found";
         for(Map.Entry<String, Dialogue.Line> entry: dialogue.lines().entrySet()) {
+            if (entry.getValue() == null) return "line '" + entry.getKey() + "' is empty";
             if (entry.getValue().text() == null) return "line '" + entry.getKey() + "' has no text";
+            if (hasEmpty(entry.getValue().commands())) return "line '" + entry.getKey() + "': empty command (extra comma?)";
             if (entry.getValue().answers() == null) continue;
-            for(Dialogue.Answer answer: entry.getValue().answers())
+            if (hasEmpty(entry.getValue().answers())) return "line '" + entry.getKey() + "': empty answer (extra comma?)";
+            for(Dialogue.Answer answer: entry.getValue().answers()) {
+                if (hasEmpty(answer.commands())) return "line '" + entry.getKey() + "': empty command in answer (extra comma?)";
                 if (answer.next() != null && !dialogue.lines().containsKey(answer.next()))
                     return "line '" + entry.getKey() + "': answer leads to missing line '" + answer.next() + "'";
+            }
         }
         return null;
     }
+    private static boolean hasEmpty(List<?> list) { return list != null && list.stream().anyMatch(Objects::isNull); }
 
     public static void start(ServerPlayerEntity player, String dialogueId, String speaker) {
         Dialogue dialogue = dialogues.get(dialogueId);

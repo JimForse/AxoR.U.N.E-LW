@@ -6,6 +6,7 @@
 		"LivingEntityMixin",
 		"PlayerEntityMixin",
 		"MovementServerMixin",
+		"ServerPlayerEntityMixin",
 		"StunMixin"
 	],
 	"injectors": {
