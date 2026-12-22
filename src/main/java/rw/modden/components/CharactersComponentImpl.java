@@ -16,7 +16,10 @@ import rw.modden.combat.CharacterDeath;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static rw.modden.Axorunelostworlds.LOGGER;
 
@@ -24,8 +27,10 @@ public class CharactersComponentImpl implements CharactersComponent {
     private final Map<CharacterName, Character> characters = new HashMap<>();
     private final Map<String, ArrayList<CharacterName>> charactersGroups = new HashMap<>();
     private final ArrayList<String> groupsList = new ArrayList<>();
+    private final Set<CharacterName> temporary = new HashSet<>();
     private final PlayerEntity player;
     private String currentGroupName;
+    private ArrayList<CharacterName> currentGroup;
     private CharacterName currentCharacter, eventCharacter;
 
     public CharactersComponentImpl(PlayerEntity player) {
@@ -66,7 +71,7 @@ public class CharactersComponentImpl implements CharactersComponent {
     }
     @Override
     public ArrayList<CharacterName> getCurrentGroup() {
-        return charactersGroups.get(currentGroupName);
+        return currentGroup;
     }
     @Override
     public ArrayList<String> getGroupsList() {
@@ -88,6 +93,7 @@ public class CharactersComponentImpl implements CharactersComponent {
     @Override
     public void removeCharacter(CharacterName name) {
         characters.remove(name);
+        temporary.remove(name);
         removeCharacterFromGroup(name);
     }
     @Override
@@ -121,23 +127,15 @@ public class CharactersComponentImpl implements CharactersComponent {
         if (groupsList.contains(name)) currentGroupName = name;
     }
     @Override
-    public int setCharacter(CharacterName name) {
-        if (hasCharacter(name) && getCharacter(name).isLocked()) {
-            LOGGER.info("[ARLW-CHAR] {}: set {} refused - character is locked", player.getName().getString(), name);
-            return -6;
-        }
-        if (hasCharacter(name)) {
-            new RealizingCharacters().realizingCharacterForPlayer(name, (ServerPlayerEntity) player);
-            setCurrentCharacter(name);
-            return 1;
-        } else return -2;
-    }
+    public void setCurrentGroup(ArrayList<CharacterName> group) { currentGroup = group; }
     @Override
     public void setCurrentCharacter(CharacterName name) {
         currentCharacter = name;
     }
 
     /**
+     * error -1 — Group has only one character
+     * error -2 — No character with this number in the group
      * error -5 — Target character is dead (or there are no living characters to switch to)
      */
 
@@ -149,7 +147,7 @@ public class CharactersComponentImpl implements CharactersComponent {
     @Override
     public int switcher(ServerPlayerEntity player) {
         ArrayList<CharacterName> group = getCurrentGroup();
-        if (group == null || group.size() == 1) return -1;
+        if (group == null || group.size()<=1) return -1;
 
         CharacterName next = CharacterDeath.nextAlive(this, group, getCurrentCharacter());
         if (next == null) return -5;
@@ -165,10 +163,10 @@ public class CharactersComponentImpl implements CharactersComponent {
     @Override
     public int switcher(ServerPlayerEntity player, int value) {
         ArrayList<CharacterName> group = getCurrentGroup();
-        int res = value==1?0:value==2?1:2;
-        if (group.size()==1) return -1;
+        if (group == null || group.size()<=1) return -1;
+        if (value<1 || value>group.size()) return -2;
 
-        CharacterName target = group.get(res);
+        CharacterName target = group.get(value - 1);
         if (!CharacterDeath.isAlive(this, target)) return -5;
 
         new RealizingCharacters().realizingCharacterForPlayer(target, player);
@@ -187,6 +185,27 @@ public class CharactersComponentImpl implements CharactersComponent {
         if (eventCharacter == null) setEventCharacter(name);
         LOGGER.info("[ARLW-CHAR] {}: character {} added", player.getName().getString(), name);
         return true;
+    }
+
+    /** Персонаж на время боя: не сохраняется в nbt и не становится событийным. */
+    @Override
+    public boolean addTemporary(CharacterName name) {
+        CharacterTemplate template = CharacterTemplates.get(name);
+        if (template == null || hasCharacter(name)) return false;
+        characters.put(name, new CustomCharacter(name, template));
+        temporary.add(name);
+        LOGGER.info("[ARLW-CHAR] {}: character {} given for the battle", player.getName().getString(), name);
+        return true;
+    }
+    @Override
+    public boolean isTemporary(CharacterName name) { return temporary.contains(name); }
+    @Override
+    public void removeTemporaryExcept(List<CharacterName> keep) {
+        for(CharacterName name: List.copyOf(temporary)) {
+            if (keep.contains(name)) continue;
+            removeCharacter(name);
+            LOGGER.info("[ARLW-CHAR] {}: temporary character {} taken back", player.getName().getString(), name);
+        }
     }
 
     @Override
@@ -285,6 +304,7 @@ public class CharactersComponentImpl implements CharactersComponent {
         NbtList nList0 = new NbtList();
 
         for (Map.Entry<CharacterName, Character> entry: characters.entrySet()) { // List all characters in player inventory
+            if (isTemporary(entry.getKey())) continue;
             nKeyList.add(NbtString.of(entry.getKey().name()));
             entry.getValue().writeToNbt(nbt);
             nbt.putBoolean(entry.getKey().name() + "_locked", entry.getValue().isLocked());

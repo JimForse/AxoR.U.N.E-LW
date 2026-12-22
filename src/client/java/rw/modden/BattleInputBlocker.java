@@ -1,11 +1,13 @@
 package rw.modden;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.ingame.AbstractInventoryScreen;
 import net.minecraft.client.option.GameOptions;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.util.ActionResult;
 import rw.modden.mixin.KeyBindingAccessor;
 import rw.modden.network.ClientNetwork;
 
@@ -18,6 +20,8 @@ public class BattleInputBlocker {
     }
 
     public static void initialize() {
+        AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) -> world.isClient && inBattle()?ActionResult.FAIL:ActionResult.PASS);
+
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
             if (!inBattle()) return;
 

@@ -62,11 +62,11 @@ public class CharacterCommands {
                         .then(argument("player", EntityArgumentType.player())
                             .executes(CharacterCommands::addCharacter))))
 
-            .then(literal("set")
+            .then(literal("test")
             .then(argument("character", StringArgumentType.word())
-                .suggests((context, builder) -> CommandSource.suggestMatching(characters(context.getSource()), builder))
+                .suggests((context, builder) -> CommandSource.suggestMatching(templates(), builder))
                     .then(argument("player", EntityArgumentType.player())
-                        .executes(CharacterCommands::setCharacter))))
+                        .executes(CharacterCommands::testCharacter))))
 
             .then(literal("remove")
             .then(argument("character", StringArgumentType.word())
@@ -169,7 +169,12 @@ public class CharacterCommands {
     private static int addCharacter(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {
         String argument = StringArgumentType.getString(ctx, "character");
         ServerPlayerEntity player = EntityArgumentType.getPlayer(ctx, "player");
-        if (ModComponents.CHARACTERS.get(player).hasCharacter(CharacterName.of(argument))) {
+        CharactersComponent component = ModComponents.CHARACTERS.get(player);
+        if (component.isTemporary(CharacterName.of(argument))) {
+            ctx.getSource().sendError(Text.literal("Character is in test battle now, use /battle stop first"));
+            return 0;
+        }
+        if (component.hasCharacter(CharacterName.of(argument))) {
             ctx.getSource().sendError(Text.literal("Player already has this character"));
             return 0;
         }
@@ -183,30 +188,15 @@ public class CharacterCommands {
         return 1;
     }
 
-    private static int setCharacter(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {
-        String argument = StringArgumentType.getString(ctx, "character");
+    private static int testCharacter(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {
+        CharacterName name = CharacterName.of(StringArgumentType.getString(ctx, "character"));
         ServerPlayerEntity player = EntityArgumentType.getPlayer(ctx, "player");
-        int result = ModComponents.CHARACTERS.get(player).setCharacter(CharacterName.of(argument));
-        if (result == -6) {
-            ctx.getSource().sendError(Text.literal("This character is locked (" + CharacterTemplates.lockReason(CharacterName.of(argument)) + ")"));
+        String error = new Battle(player).testBattle(name);
+        if (error != null) {
+            ctx.getSource().sendError(Text.literal(error));
             return 0;
         }
-        if (result !=1) {
-            ctx.getSource().sendError(Text.literal("Player hasn`t this character"));
-            return 0;
-        }
-        ArrayList<CharacterName> group = new ArrayList<>();
-        group.add(CharacterName.of(argument));
-        BattleStateComponent component = ModComponents.BATTLE_STATE.get(player);
-        CombatState state = component.getState();
-        if (state==CombatState.NONE) {
-            if (!(new Battle(player).standartBattle(group)!=1))
-                component.setState(CombatState.STANDART);
-            else ctx.getSource().sendError(Text.literal("This character hasn`t weapon"));
-        } else if (new Battle(player).standartBattle(group)!=1) {
-                ctx.getSource().sendError(Text.literal("This character hasn`t weapon"));
-                component.setState(CombatState.NONE);
-        }
+        ctx.getSource().sendFeedback(() -> Text.literal("Test battle started for " + player.getName().getString() + " with " + name), false);
         return 1;
     }
 
@@ -243,7 +233,7 @@ public class CharacterCommands {
         CharacterName name = CharacterName.of(StringArgumentType.getString(ctx, "character"));
         ServerPlayerEntity player = EntityArgumentType.getPlayer(ctx, "player");
         CharactersComponent component = ModComponents.CHARACTERS.get(player);
-        if (!component.hasCharacter(name)) {
+        if (!component.hasCharacter(name) || component.isTemporary(name)) {
             ctx.getSource().sendError(Text.literal("Player hasn`t this character"));
             return 0;
         }

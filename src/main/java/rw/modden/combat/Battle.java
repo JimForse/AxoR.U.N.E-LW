@@ -1,140 +1,120 @@
 package rw.modden.combat;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import io.netty.buffer.Unpooled;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
-import rw.modden.Axorunelostworlds;
+import net.minecraft.util.math.Vec3d;
 import rw.modden.characters.Character;
 import rw.modden.characters.CharacterInitializer;
 import rw.modden.characters.CharacterName;
+import rw.modden.characters.CharacterTemplates;
 import rw.modden.characters.RealizingCharacters;
 import rw.modden.components.BattleStateComponent;
 import rw.modden.components.CharactersComponent;
 import rw.modden.components.ModComponents;
-import rw.modden.effects.EffectsFactory;
 import rw.modden.network.ServerNetwork;
 
-import java.io.File;
-import java.io.FileReader;
-import java.io.IOException;
-import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Map;
-import java.util.Set;
+import java.util.List;
+
 import static rw.modden.Axorunelostworlds.LOGGER;
 
 public class Battle {
     private boolean battle;
-    private File file;
-    private static final Gson gson = new GsonBuilder().setPrettyPrinting().create();
-    private CharacterName characterName;
-    ArrayList<CharacterName> currentGroup;
+    private static final int EVENT_EFFECT_TICKS = 48000;
     ServerPlayerEntity player;
 
     public Battle(ServerPlayerEntity player) {
         this.player = player;
     }
 
-    public int standartBattle(ArrayList<CharacterName> group) {
-        combatStateToBattle(group);
-        if (battle) {
-            currentGroup = group;
-
-            BattleStateComponent battleState = ModComponents.BATTLE_STATE.get(player);
-            if (battleState.getPreBattleHealth() < 0.0F)
-                battleState.setPreBattleHealth(player.getHealth());
-            battleState.setAssistPoints(CombatConstants.ASSIST_POINTS_MAX);
-
-            CharactersComponent component = ModComponents.CHARACTERS.get(player);
-            for (CharacterName name: group) {
-                if (component.hasCharacter(name)) {
-                    component.getCharacter(name).setActivatedThisBattle(false);
-                    component.getCharacter(name).setDead(false);
-                    component.getCharacter(name).setEnergy(0);
-                    component.getCharacter(name).setEssence(0);
-                }
-            }
-
-            CharacterName character = group.get(0);
-            characterName = character;
-            new RealizingCharacters().realizingCharacterForPlayer(character, player);
-
-            serverSend();
-            return 1;
+    /** null — можно начинать бой, иначе причина отказа. */
+    public static String startError(ServerPlayerEntity player, List<CharacterName> group) {
+        CharactersComponent component = ModComponents.CHARACTERS.get(player);
+        if (group == null) return "Player hasn`t this group";
+        if (group.isEmpty()) return "Group is empty";
+        if (ModComponents.BATTLE_STATE.get(player).getState() == CombatState.EVENT) return "Player is in event battle, use /battle stop";
+        for(CharacterName name: group) {
+            Character character = component.getCharacter(name);
+            if (character == null) return "Player hasn`t character " + name;
+            if (character.isLocked()) return "Character " + name + " is locked (" + CharacterTemplates.lockReason(name) + ")";
+            if (character.getWeapon() == null) return "Character " + name + " hasn`t weapon";
+            if (!BattleWeapon.itemExists(character.getWeapon().getItemID())) return "Character " + name + ": no such item " + character.getWeapon().getItemID();
         }
-        return 0;
+        return null;
     }
 
-    @SuppressWarnings("unchecked")
-    public void eventBattle(String fileName) {
+    public String standartBattle(List<CharacterName> group) {
+        String error = startError(player, group);
+        if (error != null) return error;
+        start(CombatState.STANDART, group);
+        return null;
+    }
+
+    /** Тестовый бой одним персонажем. Если его нет у игрока, выдаётся на время боя. */
+    public String testBattle(CharacterName name) {
+        CharactersComponent component = ModComponents.CHARACTERS.get(player);
+        boolean given = !component.hasCharacter(name);
+        if (given && !component.addTemporary(name)) return name + ": " + CharacterTemplates.lockReason(name);
+        String error = standartBattle(List.of(name));
+        if (error != null && given) component.removeCharacter(name);
+        return error;
+    }
+
+    public String eventBattle(String fileName) {
         CharacterName own = new CharacterInitializer().characterFor(player);
-        CharactersComponent owner = ModComponents.CHARACTERS.get(player);
-        if (own == null || !owner.hasCharacter(own)) {
-            LOGGER.info("[ARLW-CHAR] {}: event battle not started - no event character", player.getName().getString());
-            ModComponents.BATTLE_STATE.get(player).setState(CombatState.NONE);
-            return;
-        }
-        if (owner.getCharacter(own).isLocked()) {
-            LOGGER.info("[ARLW-CHAR] {}: event battle not started - {} is locked", player.getName().getString(), own);
-            ModComponents.BATTLE_STATE.get(player).setState(CombatState.NONE);
-            return;
-        }
-        combatStateToBattle();
-        if (battle) {
-            BattleStateComponent battleState = ModComponents.BATTLE_STATE.get(player);
-            battleState.setAssistPoints(0);
-            if (battleState.getPreBattleHealth() < 0.0F)
-                battleState.setPreBattleHealth(player.getHealth());
-            CharacterName character = new CharacterInitializer().characterFor(player);
+        if (own == null) return "Player has no event character";
+        if (getState() != CombatState.NONE) return "Player is already in battle, use /battle stop";
+        String error = startError(player, List.of(own));
+        if (error != null) return error;
 
-            CharactersComponent component = ModComponents.CHARACTERS.get(player);
-            if (character != null && component.hasCharacter(character)) {
-                component.getCharacter(character).setActivatedThisBattle(false);
-                component.getCharacter(character).setDead(false);
-                component.getCharacter(character).setEnergy(0);
-                component.getCharacter(character).setEssence(0);
-            }
-
-            new RealizingCharacters().realizingCharacterForPlayer(character, player);
-
-            Path configDir = FabricLoader.getInstance().getConfigDir();
-            file = configDir.resolve(fileName).toFile();
-
-            Map<String, Object> map = readJson();
-            ArrayList<Double> position = (ArrayList<Double>) map.get("coordinate");
-            ServerWorld world = (ServerWorld) map.get("world");
-            boolean hasDebuff = (Boolean) map.get("hasDebuff");
-            boolean hasBuff = (Boolean) map.get("hasBuff");
-            ArrayList<StatusEffect> buffes = new ArrayList<>();
-            ArrayList<StatusEffect> de_buffes = new ArrayList<>();
-
-            if (hasBuff) {
-                for(String s: (ArrayList<String>) map.get("buffes"))
-                    buffes.add(new EffectsFactory().getVanillaEffects(s));
-                buffes.forEach(x -> player.addStatusEffect(
-                        new StatusEffectInstance(x, 48000, 0, false, false, false),
-                        player));
-            }
-            if (hasDebuff) {
-                for (String s: (ArrayList<String>) map.get("de_buffes"))
-                    de_buffes.add(new EffectsFactory().getVanillaEffects(s));
-                de_buffes.forEach(x -> player.addStatusEffect(
-                        new StatusEffectInstance(x, 48000, 0, false, false, false),
-                        player));
-            }
-
-            player.teleport(world, position.get(0), position.get(1), position.get(2),
-                    Set.of() ,player.getYaw(), player.getPitch());
+        List<StatusEffect> effects;
+        ServerWorld world;
+        Vec3d position;
+        boolean returnBack;
+        try {
+            EventFile event = EventFile.load(fileName);
+            effects = event.effects();
+            world = event.findWorld(player.getServer());
+            position = event.findPosition(world);
+            returnBack = event.returnBack();
+        } catch (EventFile.EventException e) {
+            return e.getMessage();
         }
 
+        BattleStateComponent battleState = ModComponents.BATTLE_STATE.get(player);
+        if (returnBack) battleState.setReturnPoint(new ReturnPoint(player.getWorld().getRegistryKey().getValue(), player.getPos(), player.getYaw(), player.getPitch()));
+        battleState.setEventEffects(effects);
+        start(CombatState.EVENT, List.of(own));
+        for(StatusEffect effect: effects) player.addStatusEffect(new StatusEffectInstance(effect, EVENT_EFFECT_TICKS, 0, false, false, false), player);
+        player.teleport(world, position.x, position.y, position.z, player.getYaw(), player.getPitch());
+        LOGGER.info("[ARLW-BATTLE] {}: event {} started at {} {}", player.getName().getString(), fileName, world.getRegistryKey().getValue(), position);
+        return null;
+    }
+
+    private void start(CombatState state, List<CharacterName> group) {
+        BattleStateComponent battleState = ModComponents.BATTLE_STATE.get(player);
+        CharactersComponent component = ModComponents.CHARACTERS.get(player);
+        battleState.setState(state);
+        battle = true;
+        if (battleState.getPreBattleHealth() < 0.0F) battleState.setPreBattleHealth(player.getHealth());
+        battleState.setAssistPoints(state == CombatState.STANDART?CombatConstants.ASSIST_POINTS_MAX:0);
+        component.setCurrentGroup(new ArrayList<>(group));
+        for(CharacterName name: group) {
+            Character character = component.getCharacter(name);
+            character.setActivatedThisBattle(false);
+            character.setDead(false);
+            character.setEnergy(0);
+            character.setEssence(0);
+        }
+        new RealizingCharacters().realizingCharacterForPlayer(group.get(0), player);
+        component.removeTemporaryExcept(group);
         serverSend();
     }
+
     public void stopBattle() {
         LOGGER.info("Battle mode is stoped");
         battle = false;
@@ -151,32 +131,16 @@ public class Battle {
         battleState.setPreBattleHealth(-1.0F);
         battleState.setAssistPoints(0);
 
+        for(StatusEffect effect: battleState.getEventEffects()) player.removeStatusEffect(effect);
+        battleState.setEventEffects(List.of());
+        ModComponents.CHARACTERS.get(player).removeTemporaryExcept(List.of());
+        ReturnPoint point = battleState.getReturnPoint();
+        battleState.setReturnPoint(null);
+
         ModComponents.BATTLE_STATE.get(player).setState(CombatState.NONE);
-        if (player.networkHandler!=null) serverSend();
-    }
-
-    public static CharacterName lockedIn(CharactersComponent component, ArrayList<CharacterName> group) {
-        for(CharacterName name: group)
-            if (component.hasCharacter(name) && component.getCharacter(name).isLocked()) return name;
-        return null;
-    }
-
-    public void combatStateToBattle(ArrayList<CharacterName> group) {
-        boolean can = true;
-        CharactersComponent component = ModComponents.CHARACTERS.get(player);
-        for (CharacterName name: group) {
-            if (component.getCharacter(name).getWeapon() == null) can = false;
-        }
-        if (can) {
-            CombatState state = ModComponents.BATTLE_STATE.get(player).getState();
-            battle = state == CombatState.STANDART || state == CombatState.EVENT;
-        }
-    }
-
-    public void combatStateToBattle(Character character) {
-        if (character.getWeapon()!=null) {
-            CombatState state = getState();
-            battle = state == CombatState.STANDART || state == CombatState.EVENT;
+        if (player.networkHandler!=null) {
+            serverSend();
+            if (point != null) point.teleport(player);
         }
     }
 
@@ -185,24 +149,8 @@ public class Battle {
         battle = state == CombatState.STANDART || state == CombatState.EVENT;
     }
 
-    private Map<String, Object> readJson() {
-        Map<String, Object> map = null;
-        if (file.exists()) {
-            try (FileReader reader = new FileReader(file)) {
-                map = gson.fromJson(reader, Map.class);
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-        }
-        return map;
-    }
-
     private CombatState getState() {
         return ModComponents.BATTLE_STATE.get(player).getState();
-    }
-
-    public CharacterName getCharacterName() {
-        return characterName;
     }
 
     public boolean getBattle() {

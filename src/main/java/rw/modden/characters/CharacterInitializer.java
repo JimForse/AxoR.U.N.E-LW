@@ -1,6 +1,7 @@
 package rw.modden.characters;
 
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.server.ServerTask;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.ClickEvent;
 import net.minecraft.text.Text;
@@ -51,6 +52,7 @@ public class CharacterInitializer {
 
             CombatState state = ModComponents.BATTLE_STATE.get(player).getState();
             if (state.equals(CombatState.STANDART)) new Battle(player).stopBattle();
+            else if (state.equals(CombatState.EVENT)) server.send(new ServerTask(server.getTicks(), () -> { if (!player.isDisconnected()) new Battle(player).stopBattle(); }));
         });
     }
 

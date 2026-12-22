@@ -1,5 +1,6 @@
 package rw.modden.combat;
 
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.minecraft.entity.decoration.ArmorStandEntity;
 import net.minecraft.entity.decoration.ItemFrameEntity;
@@ -39,6 +40,7 @@ public final class BattleWeapon {
             serverPlayer.currentScreenHandler.syncState();
             return ActionResult.FAIL;
         });
+        PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, blockEntity) -> !(player instanceof ServerPlayerEntity serverPlayer) || !inBattle(serverPlayer));
     }
 
     public static boolean inBattle(ServerPlayerEntity player) { return ModComponents.BATTLE_STATE.get(player).getState() != CombatState.NONE; }

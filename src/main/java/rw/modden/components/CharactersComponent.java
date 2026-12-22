@@ -6,11 +6,11 @@ import rw.modden.characters.Character;
 import rw.modden.characters.CharacterName;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 public interface CharactersComponent extends Component {
     Character getCharacter(CharacterName name);
-    int setCharacter(CharacterName character);
     void setCurrentCharacter(CharacterName name);
     CharacterName getCurrentCharacter();
     CharacterName getEventCharacter();
@@ -31,6 +31,10 @@ public interface CharactersComponent extends Component {
     void removeGroupFromCharacterGroups(String groupName);
     void removeGroup(String groupName);
     void setCurrentGroupName(String name);
+    void setCurrentGroup(ArrayList<CharacterName> group);
+    boolean addTemporary(CharacterName name);
+    boolean isTemporary(CharacterName name);
+    void removeTemporaryExcept(List<CharacterName> keep);
     boolean hasCharacter(CharacterName name);
     void removeCharacter(CharacterName name);
     Map<String, ArrayList<CharacterName>> getAllCharactersGroups();
